@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "PowerShell($b=\"$env:LOCALAPPDATA\\\\node\\\\corepack\\\\v1\\\\pnpm\\\\10.34.5\\\\bin\\\\pnpm.cjs\"; Test-Path $b; Set-Location \"c:\\\\Users\\\\PranavSuryawanshi\\\\OneDrive - ConceptVines\\\\Desktop\\\\ThesisLens\\\\frontend\"; node $b --version)"
+    ]
+  }
+}

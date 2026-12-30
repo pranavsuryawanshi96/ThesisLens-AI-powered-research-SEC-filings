@@ -102,7 +102,7 @@ def test_grounded_turn_streams_status_text_and_citations_then_persists(store, ma
 
     assert types(events) == [
         "start",
-        "data-status",
+        *["data-status"] * 4,
         "text-start",
         *["text-delta"] * len([e for e in events if e != "[DONE]" and e["type"] == "text-delta"]),
         "text-end",
@@ -111,9 +111,16 @@ def test_grounded_turn_streams_status_text_and_citations_then_persists(store, ma
         "finish",
         "[DONE]",
     ]
-    status = events[1]
-    assert status["transient"] is True
-    assert status["data"]["message"] == "Searching all filings: iPhone net sales"
+    statuses = events[1:5]
+    assert all(s["transient"] is True for s in statuses)
+    # Distinct ids, so the client keeps every step instead of replacing one line.
+    assert [s["id"] for s in statuses] == ["status-0", "status-1", "status-2", "status-3"]
+    assert [(s["data"]["stage"], s["data"]["message"]) for s in statuses] == [
+        ("planning", "Reading your question"),
+        ("searching", "Searching all filings: iPhone net sales"),
+        ("reviewing", "Reviewing 1 passage from AAPL 10-K FY2024"),
+        ("verifying", "Checking 1 citation against the filings"),
+    ]
     reply = "".join(e["delta"] for e in events if e != "[DONE]" and e["type"] == "text-delta")
     assert reply == "iPhone net sales were flat in 2024 [1]."
 

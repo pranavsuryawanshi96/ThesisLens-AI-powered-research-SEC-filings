@@ -8,8 +8,8 @@ from pydantic_ai.exceptions import UnexpectedModelBehavior
 from pydantic_ai.messages import ModelResponse, RetryPromptPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 
-from app.assistant.agent import SEARCH_TOP_K, build_agent, search_status
-from app.assistant.deps import DocumentAgentDeps
+from app.assistant.agent import SEARCH_TOP_K, build_agent, review_status, search_status
+from app.assistant.deps import DocumentAgentDeps, Status
 from app.retrieval.types import SearchFilters
 
 QUOTE = "iPhone net sales were relatively flat during 2024"
@@ -64,7 +64,7 @@ def run_agent(script, passages):
         return script(len(calls), messages, info)
 
     retriever = FakeRetriever(passages)
-    statuses: list[str] = []
+    statuses: list[Status] = []
     deps = DocumentAgentDeps(
         user_id=uuid4(), thread_id=uuid4(), retriever=retriever, on_status=statuses.append
     )
@@ -86,7 +86,11 @@ def test_search_then_grounded_answer(make_passage):
     assert retriever.searches == [
         ("iPhone net sales", SearchFilters(tickers=["AAPL"], fiscal_years=[2024]), SEARCH_TOP_K)
     ]
-    assert statuses == ["Searching AAPL FY2024: iPhone net sales"]
+    assert statuses == [
+        Status("searching", "Searching AAPL FY2024: iPhone net sales"),
+        Status("reviewing", "Reviewing 1 passage from AAPL 10-K FY2024"),
+        Status("verifying", "Checking 1 citation against the filings"),
+    ]
 
 
 def test_search_results_show_the_model_citable_chunk_ids(make_passage):
@@ -144,9 +148,11 @@ def test_misquote_is_sent_back_with_the_reason(make_passage):
             return final(info, chunk_id=passage.chunk_id, quote="iPhone net sales grew strongly in 2024")
         return final(info, chunk_id=passage.chunk_id)
 
-    _, _, _, _, calls = run_agent(script, [passage])
+    _, _, _, statuses, calls = run_agent(script, [passage])
 
     assert "does not appear" in retry_feedback(calls[2])[0]
+    assert [s.stage for s in statuses] == ["searching", "reviewing", "verifying", "revising", "verifying"]
+    assert statuses[3].message == "1 check failed, revising the answer"
 
 
 def test_persistently_ungrounded_answer_fails_closed(make_passage):
@@ -200,10 +206,11 @@ def test_read_surrounding_chunks_clamps_radius(make_passage):
             )
         return final(info, chunk_id=passage.chunk_id)
 
-    _, deps, retriever, *_ = run_agent(script, [passage])
+    _, deps, retriever, statuses, _ = run_agent(script, [passage])
 
     assert retriever.windows == [(passage.chunk_id, 2)]
     assert passage.chunk_id in deps.retrieved
+    assert statuses[0] == Status("reading", f"Reading around {passage.label}")
 
 
 def test_search_status_describes_scope():
@@ -211,4 +218,11 @@ def test_search_status_describes_scope():
     assert (
         search_status("capex", SearchFilters(tickers=["MSFT", "AMZN"], fiscal_years=[2025]))
         == "Searching MSFT, AMZN FY2025: capex"
+    )
+
+
+def test_review_status_names_the_filings_found(make_passage):
+    assert review_status([]) == "No matching passages, rethinking the search"
+    assert review_status([make_passage(0), make_passage(1)]) == (
+        "Reviewing 2 passages from AAPL 10-K FY2024"
     )

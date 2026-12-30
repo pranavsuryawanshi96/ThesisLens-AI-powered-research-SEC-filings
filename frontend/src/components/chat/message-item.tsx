@@ -1,21 +1,33 @@
-import type { UIMessage } from "ai"
+import { AssistantMessage } from "@/components/chat/assistant-message"
+import { Message, MessageContent } from "@/components/ui/message"
+import type { Run } from "@/hooks/use-runs"
+import { type ChatMessage, type Citation, messageText } from "@/lib/citations"
 
 type Props = {
-  message: UIMessage
+  message: ChatMessage
+  run: Run | undefined
+  onSelectCitation: (citation: Citation) => void
+  onRetry?: () => void
 }
 
-// Text parts only for now; citation parts get their own rendering in Phase 7.
-export function MessageItem({ message }: Props) {
-  const text = message.parts
-    .map((part) => (part.type === "text" ? part.text : ""))
-    .join("")
-
+export function MessageItem({ message, run, onSelectCitation, onRetry }: Props) {
   if (message.role === "user") {
     return (
-      <div className="max-w-[80%] justify-self-end rounded-2xl bg-primary px-4 py-2 text-sm whitespace-pre-wrap text-primary-foreground">
-        {text}
-      </div>
+      <Message className="justify-end">
+        <MessageContent className="max-w-[80%] rounded-2xl px-4 py-2 text-sm whitespace-pre-wrap">
+          {messageText(message)}
+        </MessageContent>
+      </Message>
     )
   }
-  return <div className="text-sm leading-relaxed whitespace-pre-wrap">{text}</div>
+  // The stream opens the assistant message before any content; RunStatus covers that gap.
+  if (message.parts.length === 0 && !run) return null
+  return (
+    <AssistantMessage
+      message={message}
+      run={run}
+      onSelectCitation={onSelectCitation}
+      onRetry={onRetry}
+    />
+  )
 }

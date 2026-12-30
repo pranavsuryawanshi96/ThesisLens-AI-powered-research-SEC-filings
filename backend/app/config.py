@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     openai_api_key: str
     openai_embedding_model: str = "text-embedding-3-small"
     openai_embedding_dimensions: int = 1536
-    openai_chat_model: str = "gpt-5-mini"
+    openai_chat_model: str = "gpt-5.5"
 
     # Hybrid retrieval. The full-text config is not a setting: it must match the
     # 'english' used by the generated search_vector column.
@@ -38,6 +38,7 @@ class Settings(BaseSettings):
     retrieval_top_k: int = 10
     retrieval_rrf_k: int = 60
     retrieval_neighbor_radius: int = 1
+    retrieval_fts_config: str = "english"
 
     # Comma-separated in .env; use `cors_origins` for the parsed list.
     allowed_origins: str = "http://localhost:5173"

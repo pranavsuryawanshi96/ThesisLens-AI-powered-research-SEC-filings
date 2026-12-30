@@ -1,6 +1,5 @@
-import type { UIMessage } from "ai"
-
 import { api } from "@/lib/api"
+import type { ChatMessage } from "@/lib/citations"
 
 export type Thread = {
   id: string
@@ -17,7 +16,7 @@ export function createThread(): Promise<Thread> {
   return api.post<Thread>("/chat/threads")
 }
 
-// Stored messages are AI SDK UIMessages, so they seed useChat as-is.
-export function listMessages(threadId: string, signal?: AbortSignal): Promise<UIMessage[]> {
-  return api.get<UIMessage[]>(`/chat/threads/${threadId}/messages`, { signal })
+// Stored messages are AI SDK UIMessages, citation parts included, so they seed useChat as-is.
+export function listMessages(threadId: string, signal?: AbortSignal): Promise<ChatMessage[]> {
+  return api.get<ChatMessage[]>(`/chat/threads/${threadId}/messages`, { signal })
 }

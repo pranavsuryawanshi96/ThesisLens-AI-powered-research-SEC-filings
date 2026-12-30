@@ -1,14 +1,17 @@
-import type { UIMessage } from "ai"
+import { MessageSquareOffIcon } from "lucide-react"
 import { useEffect, useState } from "react"
-import { Link, useParams } from "react-router-dom"
+import { Link, useLocation, useParams } from "react-router-dom"
 
 import { ChatThread } from "@/components/chat/chat-thread"
+import { StateMessage } from "@/components/feedback/state-message"
+import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { listMessages } from "@/lib/chats"
+import type { ChatMessage } from "@/lib/citations"
 import { describeError, errorStatus, isAbortError } from "@/lib/errors"
 
 type History =
-  | { threadId: string; messages: UIMessage[] }
+  | { threadId: string; messages: ChatMessage[] }
   | { threadId: string; error: string }
 
 function describeHistoryError(error: unknown): string {
@@ -22,6 +25,8 @@ function describeHistoryError(error: unknown): string {
 
 export function ThreadPage() {
   const { threadId } = useParams<"threadId">()
+  // Set by the new-chat screen when it creates this thread.
+  const question = (useLocation().state as { question?: string } | null)?.question
   const [history, setHistory] = useState<History | null>(null)
 
   useEffect(() => {
@@ -40,23 +45,29 @@ export function ThreadPage() {
   if (!history || history.threadId !== threadId) {
     return (
       <div className="mx-auto grid w-full max-w-3xl gap-4 px-4 py-6">
-        <Skeleton className="h-10 w-2/3 justify-self-end" />
-        <Skeleton className="h-20" />
+        <Skeleton className="h-10 w-2/3 justify-self-end rounded-2xl" />
+        <Skeleton className="h-24" />
       </div>
     )
   }
 
   if ("error" in history) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 p-8 text-center">
-        <p className="text-sm text-destructive">{history.error}</p>
-        <Link to="/chats" className="text-sm underline underline-offset-4">
-          Back to chats
-        </Link>
-      </div>
+      <StateMessage icon={MessageSquareOffIcon} title="Can't open this conversation" description={history.error}>
+        <Button variant="outline" size="sm" asChild>
+          <Link to="/chats">Start a new chat</Link>
+        </Button>
+      </StateMessage>
     )
   }
 
   // `key` gives each thread a fresh useChat instance seeded with its own history.
-  return <ChatThread key={threadId} threadId={threadId!} initialMessages={history.messages} />
+  return (
+    <ChatThread
+      key={threadId}
+      threadId={threadId!}
+      initialMessages={history.messages}
+      initialQuestion={question}
+    />
+  )
 }

@@ -35,6 +35,7 @@ export type RequestOptions = {
 type HttpClientConfig = {
   baseUrl: string
   getToken?: () => Promise<string | null>
+  onUnauthorized?: () => void
   timeoutMs?: number
 }
 
@@ -89,6 +90,7 @@ export function createHttpClient(config: HttpClientConfig) {
     }
 
     const data = await parseBody(response)
+    if (response.status === 401) config.onUnauthorized?.()
     if (!response.ok) {
       throw new ApiError(errorMessage(data, response.status), {
         status: response.status,

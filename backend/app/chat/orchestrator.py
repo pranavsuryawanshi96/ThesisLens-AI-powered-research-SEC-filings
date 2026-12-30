@@ -2,7 +2,8 @@
 
 The answer is streamed only after it passes the grounding checks, so an analyst
 never reads text that later turns out to be unsupported. While the agent works,
-transient `data-status` parts show what it is searching.
+transient `data-status` parts show each step (searching, reading, verifying…);
+each has its own id so the client can show them as a running list.
 """
 
 import asyncio
@@ -21,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from supabase import AsyncClient
 
 from app.assistant.agent import USAGE_LIMITS, DocumentAgent
-from app.assistant.deps import DocumentAgentDeps
+from app.assistant.deps import DocumentAgentDeps, Status
 from app.assistant.outputs import Citation, GroundedAnswer
 from app.chat.history import to_model_history
 from app.chat.messages import UIMessage, text_from_parts, title_from_text
@@ -56,7 +57,7 @@ async def stream_grounded_turn(
     question = text_from_parts(user_message.parts)
     thread_id = UUID(thread["id"])
     history = to_model_history(await chats.list_messages(service, thread_id))
-    statuses: asyncio.Queue[str] = asyncio.Queue()
+    statuses: asyncio.Queue[Status] = asyncio.Queue()
     deps = DocumentAgentDeps(
         user_id=user_id, thread_id=thread_id, retriever=retriever, on_status=statuses.put_nowait
     )
@@ -64,12 +65,15 @@ async def stream_grounded_turn(
     logger = log.bind(thread_id=str(thread_id), message_id=message_id)
 
     yield sse({"type": "start", "messageId": message_id})
+    yield status_event(0, Status("planning", "Reading your question"))
     run = asyncio.create_task(
         agent.run(question, deps=deps, message_history=history, usage_limits=USAGE_LIMITS)
     )
     try:
+        step = 0
         async for status in relay_statuses(run, statuses):
-            yield sse(data_part("status", {"message": status}, id="status", transient=True))
+            step += 1
+            yield status_event(step, status)
         result = run.result()
     except UnexpectedModelBehavior as exc:
         # Includes running out of output retries on grounding violations.
@@ -151,7 +155,14 @@ async def stream_grounded_turn(
     yield DONE
 
 
-async def relay_statuses(run: asyncio.Task, statuses: asyncio.Queue[str]) -> AsyncIterator[str]:
+def status_event(step: int, status: Status) -> str:
+    data = {"stage": status.stage, "message": status.message}
+    return sse(data_part("status", data, id=f"status-{step}", transient=True))
+
+
+async def relay_statuses(
+    run: asyncio.Task, statuses: asyncio.Queue[Status]
+) -> AsyncIterator[Status]:
     """Yield status messages as they arrive until the agent run finishes."""
     while True:
         getter = asyncio.create_task(statuses.get())

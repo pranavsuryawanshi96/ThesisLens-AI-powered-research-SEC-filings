@@ -78,7 +78,7 @@ async def full_text_search(
         cross join q
         where c.search_vector @@ q.query {where}
         order by score desc, c.id
-        limit :limit
+        limit :limitx`
     """
     result = await conn.execute(text(sql), {**params, "query": query, "limit": limit})
     return ranked(result.all())
